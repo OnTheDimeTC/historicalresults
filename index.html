@@ -25,6 +25,7 @@ button{font:inherit}.wrap{max-width:1100px;margin:0 auto;padding:18px}
 .nonfinish-section{margin-top:10px;border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden;box-shadow:0 2px 9px rgba(4,28,63,.05)}.nonfinish-section summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:10px 14px;background:#f8fafc;color:var(--navy);font-size:11px;font-weight:950;text-transform:uppercase;letter-spacing:.03em;cursor:pointer}.nonfinish-section summary::-webkit-details-marker{display:none}.nonfinish-section summary::after{content:"+";color:var(--orange);font-size:19px}.nonfinish-section[open] summary::after{content:"-"}.nonfinish-section .table-wrap{border-top:1px solid var(--line)}
 @media(max-width:650px){.wrap{padding:10px}.head-main{padding:12px 14px;min-height:78px}.brand-logo{width:58px;height:58px}.brand-title{font-size:23px}.brand-kicker{font-size:9px}.archive-badge{display:none}.head-context{padding:14px}.tabs{display:grid;grid-template-columns:1fr 1fr}.tabs button{width:100%}}
 </style>
+<script src="./team-scoring.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -114,7 +115,7 @@ async function loadEvent(){
   const seriesId=archived?archiveSeriesId(archived):selectedSeries;
   const year=archived?String(editionYear(archived)):selectedArchiveYear;
   $("subtitle").textContent="Select a Race";
-  races=await get(`otd_official_races?event_id=eq.${encodeURIComponent(eventId)}&select=race_id,race_name,untimed_finish,display_order,published_at,updated_at&order=display_order.asc,race_name.asc`);
+  races=await get(`otd_official_races?event_id=eq.${encodeURIComponent(eventId)}&select=race_id,race_name,untimed_finish,team_scoring_mode,display_order,published_at,updated_at&order=display_order.asc,race_name.asc`);
   const backLabel=seriesId?"← All Events":"← All Series";
   $("tabs").innerHTML=`<button id="backToEditions">${backLabel}</button>`+races.map((r,i)=>`<button class="${i===0?"active":""}" data-id="${esc(r.race_id)}">${esc(r.race_name)}</button>`).join("");
   $("backToEditions").onclick=()=>seriesId?showSeriesEvents(seriesId):archiveBackToDirectory();
@@ -122,10 +123,13 @@ async function loadEvent(){
   if(!races.length){$("out").className="msg";$("out").textContent="No races have been published for this event yet.";return}
   await showRace(races[0].race_id);
 }
+let officialRaceRequest=0;
 async function showRace(id){
+  const request=++officialRaceRequest;
   const race=races.find(r=>r.race_id===id);
   $("out").className="msg";$("out").textContent="Loading race results…";
-  const rows=await get(`otd_official_results?race_id=eq.${encodeURIComponent(id)}&select=*&order=place.asc.nullslast,published_at.asc`);
+  const rows=await TeamScoring.allRows(get,`otd_official_results?race_id=eq.${encodeURIComponent(id)}&select=*&order=place.asc.nullslast,published_at.asc,result_key.asc`);
+  if(request!==officialRaceRequest)return false;
   const untimed = race?.untimed_finish === true;
   const fin=rows.filter(x=>x.result_state==="finished");
   const nf=rows.filter(x=>x.result_state!=="finished");
@@ -133,12 +137,14 @@ async function showRace(id){
   if(untimed){h+=`<p class="msg">${esc(race.race_name)} only recorded participant placement!</p>`;}
   if(fin.length){h+=`<div class="table-wrap"><table><thead><tr><th>Place</th><th>Bib</th><th>Athlete</th><th>Team</th><th>Gender</th><th>Age</th><th>Age Group</th><th>AG Place</th>${untimed?"":"<th>Time</th>"}</tr></thead><tbody>${fin.map(x=>`<tr><td class="place">${esc(x.place)}</td><td>${esc(x.bib||"—")}</td><td>${esc(`${x.first_name||""} ${x.last_name||""}`.trim()||"—")}</td><td>${esc(x.team_name||"—")}</td><td>${esc(x.gender||"—")}</td><td>${esc(x.age??"—")}</td><td>${esc(x.age_group||"—")}</td><td>${esc(x.age_group_place??"—")}</td>${untimed?"":`<td class="time">${esc(x.finish_time||"—")}</td>`}</tr>`).join("")}</tbody></table></div>`}else{h+=`<div class="msg" style="border:0;border-radius:0">No finishers published.</div>`}h+=`</section>`;
   if(nf.length){h+=`<div class="section">DNF / DNS</div><section class="card"><div class="table-wrap"><table><thead><tr><th>Status</th><th>Bib</th><th>Athlete</th><th>Team</th><th>Gender</th><th>Age</th></tr></thead><tbody>${nf.map(x=>`<tr><td class="status ${esc(x.result_state)}">${esc(String(x.result_state||"").toUpperCase())}</td><td>${esc(x.bib||"—")}</td><td>${esc(`${x.first_name||""} ${x.last_name||""}`.trim()||"—")}</td><td>${esc(x.team_name||"—")}</td><td>${esc(x.gender||"—")}</td><td>${esc(x.age??"—")}</td></tr>`).join("")}</tbody></table></div></section>`}
+  h+='<section class="card"><h3>Team Scores</h3>'+TeamScoring.html(race,rows,esc)+'</section>';
   $("out").className="";$("out").innerHTML=h;
+  return true;
 }
 const showRaceCore=showRace;
 function officialNonFinishSection(label,rows){return `<details class="nonfinish-section"><summary><span>${esc(label)}</span><span>${rows.length} participant${rows.length===1?"":"s"}</span></summary><div class="table-wrap"><table><thead><tr><th>Status</th><th>Bib</th><th>Athlete</th><th>Team</th><th>Gender</th><th>Age</th></tr></thead><tbody>${rows.join("")}</tbody></table></div></details>`;}
 function enhanceOfficialNonFinish(){const heading=[...document.querySelectorAll("#out .section")].find(x=>x.textContent.trim()==="DNF / DNS"),dnf=[],dns=[];if(heading){const card=heading.nextElementSibling;if(card){card.querySelectorAll("tbody tr").forEach(row=>{const state=(row.querySelector("td")?.textContent||"").trim().toLowerCase();(state==="dns"?dns:dnf).push(row.outerHTML);});card.remove();}heading.remove();}const html=officialNonFinishSection("Did Not Finish (DNF)",dnf)+officialNonFinishSection("Did Not Start (DNS)",dns);$("out").insertAdjacentHTML("beforeend",html);}
-showRace=async function(id){await showRaceCore(id);enhanceOfficialNonFinish();};
+showRace=async function(id){if(await showRaceCore(id))enhanceOfficialNonFinish();};
 function showError(e){$("out").className="msg";$("out").textContent=e?.message||"Unable to load official results."}
 (async()=>{await loadArchiveIndex();if(eventId){await loadEvent();}else if(seriesFromUrl){selectedSeries=seriesFromUrl;const requestedYear=new URLSearchParams(location.search).get("year");showSeriesEvents(selectedSeries);}else{await showDirectory();}})().catch(showError);
 </script>
