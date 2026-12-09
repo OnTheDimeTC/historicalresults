@@ -137,7 +137,7 @@ async function showRace(id){
   if(untimed){h+=`<p class="msg">${esc(race.race_name)} only recorded participant placement!</p>`;}
   if(fin.length){h+=`<div class="table-wrap"><table><thead><tr><th>Place</th><th>Bib</th><th>Athlete</th><th>Team</th><th>Gender</th><th>Age</th><th>Age Group</th><th>AG Place</th>${untimed?"":"<th>Time</th>"}</tr></thead><tbody>${fin.map(x=>`<tr><td class="place">${esc(x.place)}</td><td>${esc(x.bib||"—")}</td><td>${esc(`${x.first_name||""} ${x.last_name||""}`.trim()||"—")}</td><td>${esc(x.team_name||"—")}</td><td>${esc(x.gender||"—")}</td><td>${esc(x.age??"—")}</td><td>${esc(x.age_group||"—")}</td><td>${esc(x.age_group_place??"—")}</td>${untimed?"":`<td class="time">${esc(x.finish_time||"—")}</td>`}</tr>`).join("")}</tbody></table></div>`}else{h+=`<div class="msg" style="border:0;border-radius:0">No finishers published.</div>`}h+=`</section>`;
   if(nf.length){h+=`<div class="section">DNF / DNS</div><section class="card"><div class="table-wrap"><table><thead><tr><th>Status</th><th>Bib</th><th>Athlete</th><th>Team</th><th>Gender</th><th>Age</th></tr></thead><tbody>${nf.map(x=>`<tr><td class="status ${esc(x.result_state)}">${esc(String(x.result_state||"").toUpperCase())}</td><td>${esc(x.bib||"—")}</td><td>${esc(`${x.first_name||""} ${x.last_name||""}`.trim()||"—")}</td><td>${esc(x.team_name||"—")}</td><td>${esc(x.gender||"—")}</td><td>${esc(x.age??"—")}</td></tr>`).join("")}</tbody></table></div></section>`}
-  h+='<section class="card"><h3>Team Scores</h3>'+TeamScoring.html(race,rows,esc)+'</section>';
+  if(race?.team_scoring_mode!=="none") h+='<section class="card"><h3>Team Scores</h3>'+TeamScoring.html(race,rows,esc)+'</section>';
   $("out").className="";$("out").innerHTML=h;
   return true;
 }
